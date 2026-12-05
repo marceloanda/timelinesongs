@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cronologia Musical</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+
+    <section class="game-layout">
+      <aside class="current-panel">
+        <div class="statusbar-card" aria-label="Status da partida">
+          <div class="status-item">
+            <span class="status-label">PONTUAÇÃO</span>
+            <strong id="score">0</strong>
+          </div>
+          <div class="status-item lives-item">
+            <span class="status-label">VIDAS</span>
+            <strong id="lives" aria-label="3 vidas">♥ ♥ ♥</strong>
+          </div>
+        </div>
+
+        <div class="section-heading">
+          <span class="step-number">01</span>
+          <div>
+            <h2>Música atual</h2>
+            <p>Arraste para a posição correta na timeline</p>
+          </div>
+        </div>
+
+        <div id="currentCard" class="event-card current-card" draggable="true">
+          <span id="currentGenre" class="theme-tag">ESTILO</span>
+          <h3 id="currentSong" class="song-title">Nome da Música</h3>
+          <p id="currentArtist" class="artist-name">Artista / Banda</p>
+          <span class="drag-hint">⠿ &nbsp; Arraste esta música</span>
+        </div>
+        <p class="help-text">O ano de lançamento não será revelado até você posicionar a música.</p>
+      </aside>
+
+      <section class="timeline-panel">
+        <div class="section-heading">
+          <span class="step-number">02</span>
+          <div>
+            <h2>Sua timeline</h2>
+            <p>Da música mais antiga à mais recente</p>
+          </div>
+        </div>
+        <div class="timeline-instructions">Solte a música no espaço em que você acredita que foi lançada.</div>
+        <div id="timeline" class="timeline" aria-label="Linha do tempo">
+          <div class="empty-state">Arraste a primeira música para começar sua timeline.</div>
+        </div>
+      </section>
+    </section>
+
+    <footer class="footer-note">Cada acerto vale 1 ponto. Você começa com 3 vidas.</footer>
+  </main>
+
+  <!-- Modal de Erro Individual -->
+  <div id="feedbackModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="feedbackTitle">
+    <div class="modal-card">
+      <div id="feedbackIcon" class="feedback-icon">!</div>
+      <p id="feedbackKicker" class="eyebrow">ERRO</p>
+      <h2 id="feedbackTitle">Não foi dessa vez!</h2>
+      <p id="feedbackMessage"></p>
+      <button id="continueButton" class="button button-primary" type="button">Continuar</button>
+    </div>
+  </div>
+
+  <!-- Tela / Modal de Game Over & Conquistas -->
+  <div id="gameOverModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle">
+    <div class="modal-card game-over-card">
+      <div id="gameOverIcon" class="feedback-icon error">×</div>
+      <p class="eyebrow">FIM DE JOGO</p>
+      <h2 id="gameOverTitle">Game Over</h2>
+      <p id="gameOverScoreText" class="game-over-summary">Sua pontuação final foi 0 pontos.</p>
+
+      <div class="achievements-section">
+        <h3>Suas Conquistas (Badges)</h3>
+        <p class="achievements-subtitle">Conquistas desbloqueadas durante a partida:</p>
+        <div id="badgesContainer" class="badges-grid">
+          <!-- Os badges serão injetados dinamicamente via JavaScript -->
+        </div>
+      </div>
+
+      <button id="restartGameButton" class="button button-primary" type="button">Jogar Novamente</button>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

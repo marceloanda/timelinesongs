@@ -1,0 +1,135 @@
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --ink: #202938;
+  --muted: #718096;
+  --line: #dce2ea;
+  --accent: #6366f1;
+  --accent-soft: #eef2ff;
+  --green: #16845b;
+  --red: #d64545;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); min-height: 100vh; }
+button { font: inherit; }
+.app { width: min(1240px, calc(100% - 40px)); margin: 0 auto; padding: 34px 0 24px; }
+.topbar { margin-bottom: 24px; }
+.eyebrow { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .16em; margin: 0 0 6px; }
+h1 { margin: 0; font-size: clamp(30px, 4vw, 42px); letter-spacing: -.045em; }
+.button { border: 0; border-radius: 10px; padding: 11px 17px; cursor: pointer; font-weight: 700; transition: transform .15s, background .15s; }
+.button:active { transform: scale(.98); }
+.button-primary { color: white; background: var(--accent); min-width: 150px; }
+
+/* Statusbar acima do card atual */
+.statusbar-card { display: flex; background: #f8f9fc; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 20px; overflow: hidden; }
+.status-item { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-right: 1px solid var(--line); }
+.status-item:last-child { border-right: 0; }
+.status-label { color: var(--muted); font-size: 9px; letter-spacing: .12em; font-weight: 800; }
+.status-item strong { font-size: 19px; }
+.lives-item strong { color: var(--red); letter-spacing: 2px; font-size: 18px; }
+
+.game-layout { display: grid; grid-template-columns: minmax(280px, .8fr) minmax(0, 1.8fr); gap: 24px; align-items: start; }
+.current-panel, .timeline-panel { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 17px; padding: 22px; }
+.section-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.step-number { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 800; }
+.section-heading h2 { font-size: 17px; margin: 0 0 3px; }
+.section-heading p { margin: 0; color: var(--muted); font-size: 12px; }
+
+.event-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; box-shadow: 0 5px 16px rgba(30, 45, 70, .06); }
+.current-card { min-height: 205px; display: flex; flex-direction: column; cursor: grab; user-select: none; }
+.current-card:active { cursor: grabbing; }
+.current-card.dragging { opacity: .45; }
+.theme-tag { display: inline-flex; align-self: flex-start; border-radius: 30px; padding: 6px 10px; color: var(--accent); background: var(--accent-soft); font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+
+.song-title { font-size: 20px; font-weight: 700; margin: 16px 0 4px; line-height: 1.3; color: var(--ink); }
+.artist-name { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 20px; }
+
+.drag-hint { color: var(--muted); font-size: 11px; margin-top: auto; }
+.help-text, .footer-note { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.help-text { margin: 13px 2px 0; }
+.timeline-instructions { background: #f7f8fc; border-radius: 9px; padding: 11px 13px; color: var(--muted); font-size: 12px; margin: -2px 0 16px; }
+
+/* Timeline com altura fixa e rolagem interna */
+.timeline {
+  display: flex;
+  flex-direction: column;
+  height: 440px;
+  min-height: 440px;
+  max-height: 440px;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+.timeline::-webkit-scrollbar { width: 6px; }
+.timeline::-webkit-scrollbar-track { background: #f1f3f7; border-radius: 4px; }
+.timeline::-webkit-scrollbar-thumb { background: #cbd3df; border-radius: 4px; }
+
+.drop-slot {
+  height: 17px;
+  min-height: 17px;
+  border: 1px dashed transparent;
+  border-radius: 8px;
+  margin: 2px 0;
+  flex-shrink: 0;
+  transition: background .15s, border-color .15s;
+}
+.drop-slot.drag-over {
+  height: 38px;
+  min-height: 38px;
+  background: var(--accent-soft);
+  border: 1px dashed var(--accent);
+}
+.timeline-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  flex-shrink: 0;
+  animation: appear .25s ease-out;
+}
+.timeline-card .year { min-width: 65px; color: var(--accent); font-size: 20px; font-weight: 850; font-variant-numeric: tabular-nums; }
+.timeline-card .card-copy { min-width: 0; }
+.timeline-card .card-copy .song-name-timeline { margin: 4px 0 2px; font-size: 14px; font-weight: 700; color: var(--ink); }
+.timeline-card .card-copy .artist-timeline { margin: 0; font-size: 12px; color: var(--muted); font-weight: 500; }
+.timeline-card .card-copy .theme-tag { font-size: 9px; padding: 4px 8px; }
+.empty-state { display: grid; place-items: center; min-height: 190px; padding: 25px; border: 1px dashed #cbd3df; border-radius: 12px; color: var(--muted); font-size: 13px; text-align: center; }
+.footer-note { text-align: center; margin: 20px 0 0; }
+
+/* Modais */
+.modal { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(18, 27, 43, .48); z-index: 10; }
+.modal.hidden { display: none; }
+.modal-card { width: min(460px, 100%); padding: 30px; border-radius: 18px; background: white; text-align: center; box-shadow: 0 20px 70px rgba(0,0,0,.2); max-height: 90vh; overflow-y: auto; }
+.game-over-card { width: min(520px, 100%); text-align: left; }
+.game-over-card .eyebrow, .game-over-card h2, .game-over-card .game-over-summary { text-align: center; }
+.game-over-summary { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+
+.feedback-icon { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto 17px; border-radius: 50%; background: #e8f7ef; color: var(--green); font-size: 25px; font-weight: 800; }
+.feedback-icon.error { background: #fff0f0; color: var(--red); }
+
+/* Estilização das Conquistas / Badges */
+.achievements-section { margin: 20px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 16px 0; }
+.achievements-section h3 { margin: 0 0 4px; font-size: 16px; color: var(--ink); }
+.achievements-subtitle { margin: 0 0 14px; font-size: 12px; color: var(--muted); }
+.badges-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; max-height: 220px; overflow-y: auto; padding-right: 4px; }
+
+.badge-item { display: flex; flex-direction: column; align-items: center; text-align: center; background: #f8f9fc; border: 1px solid var(--line); border-radius: 12px; padding: 12px 10px; gap: 8px; }
+.badge-icon-wrap { width: 44px; height: 44px; border-radius: 50%; background: var(--accent-soft); display: grid; place-items: center; overflow: hidden; border: 1px solid #d0d7de; }
+.badge-icon-wrap img { width: 100%; height: 100%; object-fit: cover; }
+.badge-icon-wrap span { font-size: 18px; } /* Emoji ou placeholder padrão se não houver imagem */
+.badge-title { font-size: 12px; font-weight: 700; color: var(--ink); margin: 0; line-height: 1.2; }
+.badge-desc { font-size: 10px; color: var(--muted); margin: 0; line-height: 1.2; }
+
+@keyframes appear { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+@media (max-width: 760px) {
+  .app { width: min(100% - 24px, 560px); padding-top: 22px; }
+  .game-layout { grid-template-columns: 1fr; }
+  .status-item { padding: 10px 12px; }
+  .status-label { font-size: 8px; }
+  .status-item strong { font-size: 17px; }
+  .current-panel, .timeline-panel { padding: 17px; }
+}
