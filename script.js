@@ -35,6 +35,8 @@ let pontuacao = 0;
 let aguardandoContinuar = false;
 let jogoEncerrado = false;
 let acertosHistorico = [];
+let arrastandoPointer = false;
+let slotAlvoAtual = null;
 
 function embaralhar(lista) {
   const copia = [...lista];
@@ -57,17 +59,17 @@ function DadosAPI(dados) {
   return lista.map((item, indice) => {
     const artista = item.artist;
     const musica = item.songname;
-    const ano = item.year;
+    const ano = Number(item.year);
     const estilo = item.style;
     const decada = item.decade;
 
     return {
       id: item.id ?? indice + 1,
       ano: ano,
-      estilo: String(estilo).trim(),
-      artista: String(artista).trim(),
-      musica: String(musica).trim(),
-      decada: String(decada).trim() || (Number.isFinite(anoNumero) ? `Anos ${Math.floor(anoNumero / 10) * 10}` : "")
+      estilo: String(estilo || "").trim(),
+      artista: String(artista || "").trim(),
+      musica: String(musica || "").trim(),
+      decada: String(decada || "").trim() || (Number.isFinite(ano) ? `Anos ${Math.floor(ano / 10) * 10}` : "")
     };
   }).filter(card => card.estilo && card.artista && card.musica && Number.isFinite(card.ano));
 }
@@ -115,6 +117,7 @@ function iniciarJogo() {
   acertosHistorico = [];
   aguardandoContinuar = false;
   jogoEncerrado = false;
+  limparEstadoArrastoPointer();
   elementos.modal.classList.add("hidden");
   elementos.gameOverModal.classList.add("hidden");
   elementos.currentCard.style.visibility = "visible";
@@ -201,16 +204,92 @@ function criarSlot(indice) {
 
 elementos.currentCard.addEventListener("dragstart", evento => {
   if (!cardAtual || jogoEncerrado || aguardandoContinuar) {
-    evento.preventDefault(); return;
+    evento.preventDefault();
+    return;
   }
   evento.dataTransfer.effectAllowed = "move";
   evento.dataTransfer.setData("text/plain", "card-atual");
   elementos.currentCard.classList.add("dragging");
   document.querySelectorAll(".drop-slot").forEach(slot => slot.classList.add("drag-target"));
 });
+
 elementos.currentCard.addEventListener("dragend", () => {
   elementos.currentCard.classList.remove("dragging");
   document.querySelectorAll(".drop-slot").forEach(slot => slot.classList.remove("drag-over", "drag-target"));
+});
+
+// Suporte a toque/arrasto no mobile via Pointer Events
+function limparEstadoArrastoPointer() {
+  arrastandoPointer = false;
+  slotAlvoAtual = null;
+  elementos.currentCard.classList.remove("dragging");
+  document.querySelectorAll(".drop-slot").forEach(slot => {
+    slot.classList.remove("drag-over", "drag-target");
+  });
+}
+
+function encontrarSlotSobPonto(clientX, clientY) {
+  const elementoSobDedo = document.elementFromPoint(clientX, clientY);
+  return elementoSobDedo ? elementoSobDedo.closest(".drop-slot") : null;
+}
+
+elementos.currentCard.addEventListener("pointerdown", evento => {
+  if (evento.pointerType === "mouse" && evento.button !== 0) return;
+  if (!cardAtual || jogoEncerrado || aguardandoContinuar) return;
+  if (evento.pointerType === "mouse") return;
+
+  arrastandoPointer = true;
+  slotAlvoAtual = null;
+
+  if (elementos.currentCard.setPointerCapture) {
+    try {
+      elementos.currentCard.setPointerCapture(evento.pointerId);
+    } catch {}
+  }
+
+  elementos.currentCard.classList.add("dragging");
+  document.querySelectorAll(".drop-slot").forEach(slot => slot.classList.add("drag-target"));
+});
+
+elementos.currentCard.addEventListener("pointermove", evento => {
+  if (!arrastandoPointer || !cardAtual || jogoEncerrado || aguardandoContinuar) return;
+
+  evento.preventDefault();
+
+  const slotSobre = encontrarSlotSobPonto(evento.clientX, evento.clientY);
+
+  if (slotSobre !== slotAlvoAtual) {
+    if (slotAlvoAtual) {
+      slotAlvoAtual.classList.remove("drag-over");
+    }
+    slotAlvoAtual = slotSobre;
+    if (slotAlvoAtual) {
+      slotAlvoAtual.classList.add("drag-over");
+    }
+  }
+});
+
+elementos.currentCard.addEventListener("pointerup", evento => {
+  if (!arrastandoPointer) return;
+
+  const slotFinal = encontrarSlotSobPonto(evento.clientX, evento.clientY) || slotAlvoAtual;
+  const indiceEscolhido = slotFinal ? Number(slotFinal.dataset.index) : null;
+
+  limparEstadoArrastoPointer();
+
+  if (
+    indiceEscolhido !== null &&
+    Number.isInteger(indiceEscolhido) &&
+    cardAtual &&
+    !jogoEncerrado &&
+    !aguardandoContinuar
+  ) {
+    tentarInserir(indiceEscolhido);
+  }
+});
+
+elementos.currentCard.addEventListener("pointercancel", () => {
+  limparEstadoArrastoPointer();
 });
 
 function tentarInserir(indice) {
@@ -298,7 +377,7 @@ function calcularConquistas() {
       conquistas.push({
         titulo: `${estilo} Iniciante`,
         descricao: `Acertou 1 música de ${estilo}`,
-        imagem: "", // Insira aqui o caminho da imagem do badge, ex: "images/rock_1.png"
+        imagem: "",
         emoji: "🎸"
       });
     }
@@ -355,7 +434,6 @@ function renderizarBadges() {
     const wrap = document.createElement("div");
     wrap.className = "badge-icon-wrap";
 
-    // Lógica pronta para exibir imagem se houver caminho cadastrado, caso contrário exibe o emoji
     if (badge.imagem && badge.imagem.trim() !== "") {
       const img = document.createElement("img");
       img.src = badge.imagem;
@@ -383,6 +461,7 @@ function renderizarBadges() {
 function encerrarJogo(vitoria) {
   jogoEncerrado = true;
   aguardandoContinuar = true;
+  limparEstadoArrastoPointer();
   elementos.modal.classList.add("hidden");
   elementos.currentCard.style.visibility = "hidden";
 
@@ -409,5 +488,5 @@ carregarCards().catch(erro => {
   elementos.currentSong.textContent = "Erro ao carregar dados";
   elementos.currentArtist.textContent = erro.message;
   elementos.currentCard.draggable = false;
-  elementos.timeline.innerHTML = '<div class="empty-state">Confira o arquivo dados/cards.csv e execute o jogo por um servidor local.</div>';
+  elementos.timeline.innerHTML = '<div class="empty-state">Confira a conexão com o Supabase e tente novamente.</div>';
 });
