@@ -2,10 +2,13 @@ const CONFIG = {
   vidasIniciais: 3,
   supabaseUrl: 'https://wbpivjtkejpvdydcwogo.supabase.co',
   supabaseTabela: "songs",
+  supabaseRankingTabela: "ranking",
   supabaseAnonKey: "sb_publishable_0bshYcWdrFf1_DTJG09ldA_aLZNkVxP"
 };
 
 const elementos = {
+  usernameInput: document.getElementById("usernameInput"),
+  rankingList: document.getElementById("rankingList"),
   currentCard: document.getElementById("currentCard"),
   currentGenre: document.getElementById("currentGenre"),
   currentSong: document.getElementById("currentSong"),
@@ -22,8 +25,9 @@ const elementos = {
   gameOverModal: document.getElementById("gameOverModal"),
   gameOverTitle: document.getElementById("gameOverTitle"),
   gameOverScoreText: document.getElementById("gameOverScoreText"),
-  badgesContainer: document.getElementById("badgesContainer"),
-  restartGameButton: document.getElementById("restartGameButton")
+  rankingSaveStatus: document.getElementById("rankingSaveStatus"),
+  restartGameButton: document.getElementById("restartGameButton"),
+  closeGameOverButton: document.getElementById("closeGameOverButton")
 };
 
 let todosCards = [];
@@ -34,9 +38,21 @@ let vidas = CONFIG.vidasIniciais;
 let pontuacao = 0;
 let aguardandoContinuar = false;
 let jogoEncerrado = false;
-let acertosHistorico = [];
 let arrastandoPointer = false;
 let slotAlvoAtual = null;
+
+function getSupabaseHeaders(extraHeaders = {}) {
+  return {
+    "apikey": CONFIG.supabaseAnonKey,
+    "Authorization": `Bearer ${CONFIG.supabaseAnonKey}`,
+    "Accept": "application/json",
+    ...extraHeaders
+  };
+}
+
+function getBaseSupabaseUrl() {
+  return CONFIG.supabaseUrl.replace(/\/+$/, "");
+}
 
 function embaralhar(lista) {
   const copia = [...lista];
@@ -75,16 +91,11 @@ function DadosAPI(dados) {
 }
 
 async function carregarCards() {
-  const baseUrl = CONFIG.supabaseUrl.replace(/\/+$/, "");
-  const endpoint = `${baseUrl}/rest/v1/${encodeURIComponent(CONFIG.supabaseTabela)}?select=*`;
+  const endpoint = `${getBaseSupabaseUrl()}/rest/v1/${encodeURIComponent(CONFIG.supabaseTabela)}?select=*`;
 
   const resposta = await fetch(endpoint, {
     method: "GET",
-    headers: {
-      "apikey": CONFIG.supabaseAnonKey,
-      "Authorization": `Bearer ${CONFIG.supabaseAnonKey}`,
-      "Accept": "application/json"
-    }
+    headers: getSupabaseHeaders()
   });
 
   if (!resposta.ok) {
@@ -108,15 +119,133 @@ async function carregarCards() {
   iniciarJogo();
 }
 
+async function carregarRanking() {
+  if (!elementos.rankingList) return;
+  try {
+    const endpoint = `${getBaseSupabaseUrl()}/rest/v1/${encodeURIComponent(CONFIG.supabaseRankingTabela)}?select=userid,points&order=points.desc&limit=5`;
+    const resposta = await fetch(endpoint, {
+      method: "GET",
+      headers: getSupabaseHeaders()
+    });
+
+    if (!resposta.ok) {
+      throw new Error(`Status ${resposta.status}`);
+    }
+
+    const dados = await resposta.json();
+    renderizarRanking(Array.isArray(dados) ? dados : []);
+  } catch (erro) {
+    console.error("Erro ao carregar ranking:", erro);
+    elementos.rankingList.innerHTML = '<li class="ranking-empty">Ranking indisponível no momento.</li>';
+  }
+}
+
+function renderizarRanking(lista) {
+  elementos.rankingList.innerHTML = "";
+
+  if (!lista.length) {
+    elementos.rankingList.innerHTML = '<li class="ranking-empty">Nenhuma pontuação registrada ainda.</li>';
+    return;
+  }
+
+  lista.slice(0, 5).forEach((item, index) => {
+    const li = document.createElement("li");
+    li.className = `ranking-item${index === 0 ? " top-1" : ""}`;
+
+    const pos = document.createElement("span");
+    pos.className = "ranking-pos";
+    pos.textContent = `#${index + 1}`;
+
+    const user = document.createElement("span");
+    user.className = "ranking-user";
+    user.textContent = String(item.userid || "");
+    user.title = String(item.userid || "");
+
+    const pts = document.createElement("span");
+    pts.className = "ranking-pts";
+    pts.textContent = `${Number(item.points) || 0} pts`;
+
+    li.append(pos, user, pts);
+    elementos.rankingList.appendChild(li);
+  });
+}
+
+async function salvarPontuacaoSeNecessario(userid, points) {
+  const nomeLimpo = String(userid || "").trim();
+  if (!nomeLimpo) {
+    elementos.rankingSaveStatus.textContent = "";
+    return;
+  }
+
+  elementos.rankingSaveStatus.textContent = "Salvando pontuação...";
+
+  try {
+    const baseUrl = getBaseSupabaseUrl();
+    const tabela = encodeURIComponent(CONFIG.supabaseRankingTabela);
+    const filtroUser = `userid=eq.${encodeURIComponent(nomeLimpo)}`;
+
+    const consultaResp = await fetch(`${baseUrl}/rest/v1/${tabela}?${filtroUser}&select=userid,points&limit=1`, {
+      method: "GET",
+      headers: getSupabaseHeaders()
+    });
+
+    if (!consultaResp.ok) {
+      throw new Error(`Falha ao consultar usuário (${consultaResp.status})`);
+    }
+
+    const registrosExistentes = await consultaResp.json();
+
+    if (Array.isArray(registrosExistentes) && registrosExistentes.length > 0) {
+      const melhorHistorica = Number(registrosExistentes[0].points) || 0;
+      if (points > melhorHistorica) {
+        const patchResp = await fetch(`${baseUrl}/rest/v1/${tabela}?${filtroUser}`, {
+          method: "PATCH",
+          headers: getSupabaseHeaders({
+            "Content-Type": "application/json",
+            "Prefer": "return=representation"
+          }),
+          body: JSON.stringify({ points })
+        });
+
+        if (!patchResp.ok) {
+          throw new Error(`Falha ao atualizar recorde (${patchResp.status})`);
+        }
+        elementos.rankingSaveStatus.textContent = `Novo recorde de ${nomeLimpo} salvo (${points} pts)!`;
+      } else {
+        elementos.rankingSaveStatus.textContent = `Recorde anterior mantido (${melhorHistorica} pts).`;
+      }
+    } else {
+      const postResp = await fetch(`${baseUrl}/rest/v1/${tabela}`, {
+        method: "POST",
+        headers: getSupabaseHeaders({
+          "Content-Type": "application/json",
+          "Prefer": "return=representation"
+        }),
+        body: JSON.stringify({ userid: nomeLimpo, points })
+      });
+
+      if (!postResp.ok) {
+        throw new Error(`Falha ao inserir pontuação (${postResp.status})`);
+      }
+      elementos.rankingSaveStatus.textContent = `Pontuação de ${nomeLimpo} salva no ranking!`;
+    }
+
+    await carregarRanking();
+  } catch (erro) {
+    console.error("Erro ao salvar pontuação:", erro);
+    elementos.rankingSaveStatus.textContent = "Não foi possível salvar a pontuação no ranking.";
+  }
+}
+
 function iniciarJogo() {
   baralho = embaralhar(todosCards);
   timeline = [];
   cardAtual = null;
   vidas = CONFIG.vidasIniciais;
   pontuacao = 0;
-  acertosHistorico = [];
   aguardandoContinuar = false;
   jogoEncerrado = false;
+  elementos.rankingSaveStatus.textContent = "";
   limparEstadoArrastoPointer();
   elementos.modal.classList.add("hidden");
   elementos.gameOverModal.classList.add("hidden");
@@ -124,6 +253,7 @@ function iniciarJogo() {
   atualizarStatus();
   renderizarTimeline();
   sortearProximoCard();
+  carregarRanking();
 }
 
 function atualizarStatus() {
@@ -218,7 +348,6 @@ elementos.currentCard.addEventListener("dragend", () => {
   document.querySelectorAll(".drop-slot").forEach(slot => slot.classList.remove("drag-over", "drag-target"));
 });
 
-// Suporte a toque/arrasto no mobile via Pointer Events
 function limparEstadoArrastoPointer() {
   arrastandoPointer = false;
   slotAlvoAtual = null;
@@ -301,7 +430,6 @@ function tentarInserir(indice) {
   if (correto) {
     timeline.splice(indice, 0, cardAtual);
     pontuacao++;
-    acertosHistorico.push(cardAtual);
 
     cardAtual = null;
     elementos.currentCard.style.visibility = "hidden";
@@ -344,121 +472,15 @@ function mostrarFeedbackErro(mensagem) {
   aguardandoContinuar = true;
   elementos.feedbackIcon.textContent = "!";
   elementos.feedbackIcon.classList.add("error");
-  elementos.feedbackKicker.textContent = "ERRO";
-  elementos.feedbackTitle.textContent = "Não foi dessa vez!";
+  elementos.feedbackKicker.textContent = "";
+  elementos.feedbackTitle.textContent = "Errou!";
   elementos.feedbackMessage.textContent = mensagem;
   elementos.continueButton.textContent = "Continuar";
   elementos.modal.classList.remove("hidden");
 }
 
-// ---------------------------------------------------------------------------
-// CÁLCULO DE CONQUISTAS (BADGES)
-// ---------------------------------------------------------------------------
-function calcularConquistas() {
-  const conquistas = [];
-  const estilosCount = {};
-  const decadasCount = {};
-  const anosCount = {};
-
-  acertosHistorico.forEach(card => {
-    const estilo = card.estilo || "Geral";
-    estilosCount[estilo] = (estilosCount[estilo] || 0) + 1;
-
-    const decada = Math.floor(card.ano / 10) * 10;
-    const decadaNome = `Anos ${decada}`;
-    decadasCount[decadaNome] = (decadasCount[decadaNome] || 0) + 1;
-
-    anosCount[card.ano] = (anosCount[card.ano] || 0) + 1;
-  });
-
-  // Estilos (1 e 5 acertos)
-  for (const [estilo, qtd] of Object.entries(estilosCount)) {
-    if (qtd >= 1) {
-      conquistas.push({
-        titulo: `${estilo} Iniciante`,
-        descricao: `Acertou 1 música de ${estilo}`,
-        imagem: "",
-        emoji: "🎸"
-      });
-    }
-    if (qtd >= 5) {
-      conquistas.push({
-        titulo: `Mestre do ${estilo}`,
-        descricao: `Acertou 5 músicas de ${estilo}`,
-        imagem: "",
-        emoji: "🏆"
-      });
-    }
-  }
-
-  // Décadas (ex: Anos 90, etc.)
-  for (const [decadaNome, qtd] of Object.entries(decadasCount)) {
-    if (qtd >= 1) {
-      conquistas.push({
-        titulo: `Viajante ${decadaNome}`,
-        descricao: `Acertou música(s) dos ${decadaNome}`,
-        imagem: "",
-        emoji: "⏳"
-      });
-    }
-  }
-
-  // Anos exatos (ex: 2 ou mais músicas do mesmo ano)
-  for (const [ano, qtd] of Object.entries(anosCount)) {
-    if (qtd >= 2) {
-      conquistas.push({
-        titulo: `Fã de ${ano}`,
-        descricao: `Acertou ${qtd} músicas lançadas em ${ano}`,
-        imagem: "",
-        emoji: "🎯"
-      });
-    }
-  }
-
-  return conquistas;
-}
-
-function renderizarBadges() {
-  elementos.badgesContainer.innerHTML = "";
-  const conquistas = calcularConquistas();
-
-  if (conquistas.length === 0) {
-    elementos.badgesContainer.innerHTML = '<p class="achievements-subtitle" style="grid-column: 1/-1; text-align: center;">Nenhuma conquista desbloqueada nesta partida.</p>';
-    return;
-  }
-
-  conquistas.forEach(badge => {
-    const item = document.createElement("div");
-    item.className = "badge-item";
-
-    const wrap = document.createElement("div");
-    wrap.className = "badge-icon-wrap";
-
-    if (badge.imagem && badge.imagem.trim() !== "") {
-      const img = document.createElement("img");
-      img.src = badge.imagem;
-      img.alt = badge.titulo;
-      wrap.appendChild(img);
-    } else {
-      const span = document.createElement("span");
-      span.textContent = badge.emoji;
-      wrap.appendChild(span);
-    }
-
-    const title = document.createElement("h4");
-    title.className = "badge-title";
-    title.textContent = badge.titulo;
-
-    const desc = document.createElement("p");
-    desc.className = "badge-desc";
-    desc.textContent = badge.descricao;
-
-    item.append(wrap, title, desc);
-    elementos.badgesContainer.appendChild(item);
-  });
-}
-
 function encerrarJogo(vitoria) {
+  if (jogoEncerrado) return;
   jogoEncerrado = true;
   aguardandoContinuar = true;
   limparEstadoArrastoPointer();
@@ -468,8 +490,8 @@ function encerrarJogo(vitoria) {
   elementos.gameOverTitle.textContent = vitoria ? "Parabéns! Você Venceu!" : "Game Over";
   elementos.gameOverScoreText.textContent = `Sua pontuação final foi ${pontuacao} ${pontuacao === 1 ? "ponto" : "pontos"}.`;
 
-  renderizarBadges();
   elementos.gameOverModal.classList.remove("hidden");
+  salvarPontuacaoSeNecessario(elementos.usernameInput?.value, pontuacao);
 }
 
 elementos.continueButton.addEventListener("click", () => {
@@ -480,6 +502,10 @@ elementos.continueButton.addEventListener("click", () => {
 
 elementos.restartGameButton.addEventListener("click", () => {
   iniciarJogo();
+});
+
+elementos.closeGameOverButton.addEventListener("click", () => {
+  elementos.gameOverModal.classList.add("hidden");
 });
 
 carregarCards().catch(erro => {

@@ -4,16 +4,40 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cronologia Musical</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:ital,wght@0,400..900;1,400..900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main class="app">
+    <section class="player-bar" aria-label="Jogador e Ranking">
+      <div class="username-box">
+        <label for="usernameInput" class="status-label">NOME DE USUÁRIO</label>
+        <input
+          id="usernameInput"
+          type="text"
+          maxlength="30"
+          placeholder="Digite seu nome (opcional para salvar)"
+          autocomplete="off"
+        >
+      </div>
+
+      <div class="ranking-box" aria-label="Top 5 Ranking">
+        <div class="ranking-header">
+          <span class="status-label">TOP 5 RANKING</span>
+        </div>
+        <ol id="rankingList" class="ranking-list">
+          <li class="ranking-empty">Carregando ranking...</li>
+        </ol>
+      </div>
+    </section>
 
     <section class="game-layout">
       <aside class="current-panel">
         <div class="statusbar-card" aria-label="Status da partida">
           <div class="status-item">
-            <span class="status-label">PONTUAÇÃO</span>
+            <span class="status-label">ACERTOS</span>
             <strong id="score">0</strong>
           </div>
           <div class="status-item lives-item">
@@ -23,10 +47,9 @@
         </div>
 
         <div class="section-heading">
-          <span class="step-number">01</span>
           <div>
             <h2>Música atual</h2>
-            <p>Arraste para a posição correta na timeline</p>
+            <p>Escolha a posição na timeline</p>
           </div>
         </div>
 
@@ -34,27 +57,23 @@
           <span id="currentGenre" class="theme-tag">ESTILO</span>
           <h3 id="currentSong" class="song-title">Nome da Música</h3>
           <p id="currentArtist" class="artist-name">Artista / Banda</p>
-          <span class="drag-hint">⠿ &nbsp; Arraste esta música</span>
+          <span class="drag-hint">⠿ &nbsp; Segure e arraste o card desta música</span>
         </div>
-        <p class="help-text">O ano de lançamento não será revelado até você posicionar a música.</p>
       </aside>
 
       <section class="timeline-panel">
         <div class="section-heading">
-          <span class="step-number">02</span>
           <div>
-            <h2>Sua timeline</h2>
+            <h2>Timeline</h2>
             <p>Da música mais antiga à mais recente</p>
           </div>
         </div>
         <div class="timeline-instructions">Solte a música no espaço em que você acredita que foi lançada.</div>
         <div id="timeline" class="timeline" aria-label="Linha do tempo">
-          <div class="empty-state">Arraste a primeira música para começar sua timeline.</div>
+          <div class="empty-state">Segure e arraste a primeira música para começar sua timeline.</div>
         </div>
       </section>
     </section>
-
-    <footer class="footer-note">Cada acerto vale 1 ponto. Você começa com 3 vidas.</footer>
   </main>
 
   <!-- Modal de Erro Individual -->
@@ -62,29 +81,25 @@
     <div class="modal-card">
       <div id="feedbackIcon" class="feedback-icon">!</div>
       <p id="feedbackKicker" class="eyebrow">ERRO</p>
-      <h2 id="feedbackTitle">Não foi dessa vez!</h2>
+      <h2 id="feedbackTitle">Incorreto!</h2>
       <p id="feedbackMessage"></p>
       <button id="continueButton" class="button button-primary" type="button">Continuar</button>
     </div>
   </div>
 
-  <!-- Tela / Modal de Game Over & Conquistas -->
+  <!-- Tela / Modal de Game Over -->
   <div id="gameOverModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle">
     <div class="modal-card game-over-card">
+      <button id="closeGameOverButton" class="modal-close-btn" type="button" aria-label="Fechar janela">×</button>
       <div id="gameOverIcon" class="feedback-icon error">×</div>
       <p class="eyebrow">FIM DE JOGO</p>
       <h2 id="gameOverTitle">Game Over</h2>
       <p id="gameOverScoreText" class="game-over-summary">Sua pontuação final foi 0 pontos.</p>
+      <p id="rankingSaveStatus" class="ranking-save-status"></p>
 
-      <div class="achievements-section">
-        <h3>Suas Conquistas (Badges)</h3>
-        <p class="achievements-subtitle">Conquistas desbloqueadas durante a partida:</p>
-        <div id="badgesContainer" class="badges-grid">
-          <!-- Os badges serão injetados dinamicamente via JavaScript -->
-        </div>
+      <div class="game-over-actions">
+        <button id="restartGameButton" class="button button-primary" type="button">Jogar Novamente</button>
       </div>
-
-      <button id="restartGameButton" class="button button-primary" type="button">Jogar Novamente</button>
     </div>
   </div>
 
