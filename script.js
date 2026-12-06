@@ -54,6 +54,18 @@ function getBaseSupabaseUrl() {
   return CONFIG.supabaseUrl.replace(/\/+$/, "");
 }
 
+function abrirModal(modalEl) {
+  if (!modalEl) return;
+  modalEl.classList.remove("hidden");
+  modalEl.style.display = "grid";
+}
+
+function fecharModal(modalEl) {
+  if (!modalEl) return;
+  modalEl.classList.add("hidden");
+  modalEl.style.display = "none";
+}
+
 function embaralhar(lista) {
   const copia = [...lista];
   for (let i = copia.length - 1; i > 0; i--) {
@@ -129,14 +141,19 @@ async function carregarRanking() {
     });
 
     if (!resposta.ok) {
-      throw new Error(`Status ${resposta.status}`);
+      let detalhe = "";
+      try {
+        const errJson = await resposta.json();
+        detalhe = errJson.message || "";
+      } catch {}
+      throw new Error(`Status ${resposta.status}${detalhe ? `: ${detalhe}` : ""}`);
     }
 
     const dados = await resposta.json();
     renderizarRanking(Array.isArray(dados) ? dados : []);
   } catch (erro) {
     console.error("Erro ao carregar ranking:", erro);
-    elementos.rankingList.innerHTML = '<li class="ranking-empty">Ranking indisponível no momento.</li>';
+    elementos.rankingList.innerHTML = `<li class="ranking-empty">Ranking indisponível (${erro.message}).</li>`;
   }
 }
 
@@ -233,7 +250,7 @@ async function salvarPontuacaoSeNecessario(userid, points) {
     await carregarRanking();
   } catch (erro) {
     console.error("Erro ao salvar pontuação:", erro);
-    elementos.rankingSaveStatus.textContent = "Não foi possível salvar a pontuação no ranking.";
+    elementos.rankingSaveStatus.textContent = `Não foi possível salvar no ranking (${erro.message}).`;
   }
 }
 
@@ -247,8 +264,8 @@ function iniciarJogo() {
   jogoEncerrado = false;
   elementos.rankingSaveStatus.textContent = "";
   limparEstadoArrastoPointer();
-  elementos.modal.classList.add("hidden");
-  elementos.gameOverModal.classList.add("hidden");
+  fecharModal(elementos.modal);
+  fecharModal(elementos.gameOverModal);
   elementos.currentCard.style.visibility = "visible";
   atualizarStatus();
   renderizarTimeline();
@@ -271,6 +288,7 @@ function sortearProximoCard() {
   elementos.currentArtist.textContent = cardAtual.artista;
   elementos.currentCard.draggable = true;
   elementos.currentCard.classList.remove("dragging");
+  elementos.currentCard.style.pointerEvents = "";
   elementos.currentCard.style.visibility = "visible";
   atualizarStatus();
   renderizarTimeline();
@@ -352,35 +370,40 @@ function limparEstadoArrastoPointer() {
   arrastandoPointer = false;
   slotAlvoAtual = null;
   elementos.currentCard.classList.remove("dragging");
+  elementos.currentCard.style.pointerEvents = "";
   document.querySelectorAll(".drop-slot").forEach(slot => {
     slot.classList.remove("drag-over", "drag-target");
   });
 }
 
 function encontrarSlotSobPonto(clientX, clientY) {
+  if (typeof document.elementsFromPoint === "function") {
+    const pilha = document.elementsFromPoint(clientX, clientY);
+    for (const el of pilha) {
+      if (el && el.classList && el.classList.contains("drop-slot")) {
+        return el;
+      }
+      const proximoSlot = el && el.closest ? el.closest(".drop-slot") : null;
+      if (proximoSlot) return proximoSlot;
+    }
+  }
   const elementoSobDedo = document.elementFromPoint(clientX, clientY);
   return elementoSobDedo ? elementoSobDedo.closest(".drop-slot") : null;
 }
 
 elementos.currentCard.addEventListener("pointerdown", evento => {
-  if (evento.pointerType === "mouse" && evento.button !== 0) return;
-  if (!cardAtual || jogoEncerrado || aguardandoContinuar) return;
   if (evento.pointerType === "mouse") return;
+  if (!cardAtual || jogoEncerrado || aguardandoContinuar) return;
 
   arrastandoPointer = true;
   slotAlvoAtual = null;
-
-  if (elementos.currentCard.setPointerCapture) {
-    try {
-      elementos.currentCard.setPointerCapture(evento.pointerId);
-    } catch {}
-  }
+  elementos.currentCard.style.pointerEvents = "none";
 
   elementos.currentCard.classList.add("dragging");
   document.querySelectorAll(".drop-slot").forEach(slot => slot.classList.add("drag-target"));
 });
 
-elementos.currentCard.addEventListener("pointermove", evento => {
+document.addEventListener("pointermove", evento => {
   if (!arrastandoPointer || !cardAtual || jogoEncerrado || aguardandoContinuar) return;
 
   evento.preventDefault();
@@ -396,9 +419,9 @@ elementos.currentCard.addEventListener("pointermove", evento => {
       slotAlvoAtual.classList.add("drag-over");
     }
   }
-});
+}, { passive: false });
 
-elementos.currentCard.addEventListener("pointerup", evento => {
+document.addEventListener("pointerup", evento => {
   if (!arrastandoPointer) return;
 
   const slotFinal = encontrarSlotSobPonto(evento.clientX, evento.clientY) || slotAlvoAtual;
@@ -417,7 +440,7 @@ elementos.currentCard.addEventListener("pointerup", evento => {
   }
 });
 
-elementos.currentCard.addEventListener("pointercancel", () => {
+document.addEventListener("pointercancel", () => {
   limparEstadoArrastoPointer();
 });
 
@@ -476,7 +499,7 @@ function mostrarFeedbackErro(mensagem) {
   elementos.feedbackTitle.textContent = "Errou!";
   elementos.feedbackMessage.textContent = mensagem;
   elementos.continueButton.textContent = "Continuar";
-  elementos.modal.classList.remove("hidden");
+  abrirModal(elementos.modal);
 }
 
 function encerrarJogo(vitoria) {
@@ -484,18 +507,24 @@ function encerrarJogo(vitoria) {
   jogoEncerrado = true;
   aguardandoContinuar = true;
   limparEstadoArrastoPointer();
-  elementos.modal.classList.add("hidden");
+  fecharModal(elementos.modal);
   elementos.currentCard.style.visibility = "hidden";
+
+  if (elementos.usernameInput && typeof elementos.usernameInput.blur === "function") {
+    elementos.usernameInput.blur();
+  }
+
+  const nomeUsuarioAtual = elementos.usernameInput ? elementos.usernameInput.value : "";
 
   elementos.gameOverTitle.textContent = vitoria ? "Parabéns! Você Venceu!" : "Game Over";
   elementos.gameOverScoreText.textContent = `Sua pontuação final foi ${pontuacao} ${pontuacao === 1 ? "ponto" : "pontos"}.`;
 
-  elementos.gameOverModal.classList.remove("hidden");
-  salvarPontuacaoSeNecessario(elementos.usernameInput?.value, pontuacao);
+  abrirModal(elementos.gameOverModal);
+  salvarPontuacaoSeNecessario(nomeUsuarioAtual, pontuacao);
 }
 
 elementos.continueButton.addEventListener("click", () => {
-  elementos.modal.classList.add("hidden");
+  fecharModal(elementos.modal);
   aguardandoContinuar = false;
   sortearProximoCard();
 });
@@ -505,7 +534,7 @@ elementos.restartGameButton.addEventListener("click", () => {
 });
 
 elementos.closeGameOverButton.addEventListener("click", () => {
-  elementos.gameOverModal.classList.add("hidden");
+  fecharModal(elementos.gameOverModal);
 });
 
 carregarCards().catch(erro => {
