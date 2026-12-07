@@ -39,6 +39,7 @@ let pontuacao = 0;
 let aguardandoContinuar = false;
 let jogoEncerrado = false;
 let arrastandoPointer = false;
+let pointerIdAtivo = null;
 let slotAlvoAtual = null;
 
 function getSupabaseHeaders(extraHeaders = {}) {
@@ -368,6 +369,7 @@ elementos.currentCard.addEventListener("dragend", () => {
 
 function limparEstadoArrastoPointer() {
   arrastandoPointer = false;
+  pointerIdAtivo = null;
   slotAlvoAtual = null;
   elementos.currentCard.classList.remove("dragging");
   elementos.currentCard.style.pointerEvents = "";
@@ -377,6 +379,20 @@ function limparEstadoArrastoPointer() {
 }
 
 function encontrarSlotSobPonto(clientX, clientY) {
+  const slots = document.querySelectorAll(".drop-slot");
+  for (const slot of slots) {
+    const rect = slot.getBoundingClientRect();
+    // Margem vertical generosa para facilitar o toque no mobile
+    if (
+      clientX >= rect.left - 16 &&
+      clientX <= rect.right + 16 &&
+      clientY >= rect.top - 10 &&
+      clientY <= rect.bottom + 10
+    ) {
+      return slot;
+    }
+  }
+
   if (typeof document.elementsFromPoint === "function") {
     const pilha = document.elementsFromPoint(clientX, clientY);
     for (const el of pilha) {
@@ -387,6 +403,7 @@ function encontrarSlotSobPonto(clientX, clientY) {
       if (proximoSlot) return proximoSlot;
     }
   }
+
   const elementoSobDedo = document.elementFromPoint(clientX, clientY);
   return elementoSobDedo ? elementoSobDedo.closest(".drop-slot") : null;
 }
@@ -396,17 +413,20 @@ elementos.currentCard.addEventListener("pointerdown", evento => {
   if (!cardAtual || jogoEncerrado || aguardandoContinuar) return;
 
   arrastandoPointer = true;
+  pointerIdAtivo = evento.pointerId;
   slotAlvoAtual = null;
-  elementos.currentCard.style.pointerEvents = "none";
 
   elementos.currentCard.classList.add("dragging");
   document.querySelectorAll(".drop-slot").forEach(slot => slot.classList.add("drag-target"));
 });
 
-document.addEventListener("pointermove", evento => {
+window.addEventListener("pointermove", evento => {
   if (!arrastandoPointer || !cardAtual || jogoEncerrado || aguardandoContinuar) return;
+  if (pointerIdAtivo !== null && evento.pointerId !== pointerIdAtivo) return;
 
-  evento.preventDefault();
+  if (evento.cancelable) {
+    evento.preventDefault();
+  }
 
   const slotSobre = encontrarSlotSobPonto(evento.clientX, evento.clientY);
 
@@ -421,8 +441,9 @@ document.addEventListener("pointermove", evento => {
   }
 }, { passive: false });
 
-document.addEventListener("pointerup", evento => {
+window.addEventListener("pointerup", evento => {
   if (!arrastandoPointer) return;
+  if (pointerIdAtivo !== null && evento.pointerId !== pointerIdAtivo) return;
 
   const slotFinal = encontrarSlotSobPonto(evento.clientX, evento.clientY) || slotAlvoAtual;
   const indiceEscolhido = slotFinal ? Number(slotFinal.dataset.index) : null;
@@ -440,7 +461,8 @@ document.addEventListener("pointerup", evento => {
   }
 });
 
-document.addEventListener("pointercancel", () => {
+window.addEventListener("pointercancel", evento => {
+  if (pointerIdAtivo !== null && evento.pointerId !== pointerIdAtivo) return;
   limparEstadoArrastoPointer();
 });
 

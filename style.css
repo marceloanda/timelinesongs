@@ -136,7 +136,7 @@ h1 { margin: 0; font-size: clamp(30px, 4vw, 42px); letter-spacing: -.045em; }
 .section-heading p { margin: 0; color: var(--muted); font-size: 12px; }
 
 .event-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; box-shadow: 0 5px 16px rgba(30, 45, 70, .06); }
-.current-card { min-height: 205px; display: flex; flex-direction: column; cursor: grab; user-select: none; touch-action: none; }
+.current-card { min-height: 205px; display: flex; flex-direction: column; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
 .current-card:active { cursor: grabbing; }
 .current-card.dragging { opacity: .45; }
 .theme-tag { display: inline-flex; align-self: flex-start; border-radius: 30px; padding: 6px 10px; color: var(--accent); background: var(--accent-soft); font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
