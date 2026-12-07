@@ -1,7 +1,7 @@
 const CONFIG = {
   vidasIniciais: 3,
-  supabaseUrl: 'https://wbpivjtkejpvdydcwogo.supabase.co',
-  supabaseTabela: "songs",
+  apiBaseUrl: "http://localhost:3000/api",
+  supabaseUrl: "https://wbpivjtkejpvdydcwogo.supabase.co",
   supabaseRankingTabela: "ranking",
   supabaseAnonKey: "sb_publishable_0bshYcWdrFf1_DTJG09ldA_aLZNkVxP"
 };
@@ -30,13 +30,14 @@ const elementos = {
   closeGameOverButton: document.getElementById("closeGameOverButton")
 };
 
-let todosCards = [];
+let matchIdAtual = null;
 let baralho = [];
 let cardAtual = null;
 let timeline = [];
 let vidas = CONFIG.vidasIniciais;
 let pontuacao = 0;
 let aguardandoContinuar = false;
+let processandoJogada = false;
 let jogoEncerrado = false;
 let arrastandoPointer = false;
 let pointerIdAtivo = null;
@@ -55,6 +56,10 @@ function getBaseSupabaseUrl() {
   return CONFIG.supabaseUrl.replace(/\/+$/, "");
 }
 
+function getBaseApiUrl() {
+  return CONFIG.apiBaseUrl.replace(/\/+$/, "");
+}
+
 function abrirModal(modalEl) {
   if (!modalEl) return;
   modalEl.classList.remove("hidden");
@@ -65,71 +70,6 @@ function fecharModal(modalEl) {
   if (!modalEl) return;
   modalEl.classList.add("hidden");
   modalEl.style.display = "none";
-}
-
-function embaralhar(lista) {
-  const copia = [...lista];
-  for (let i = copia.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copia[i], copia[j]] = [copia[j], copia[i]];
-  }
-  return copia;
-}
-
-function DadosAPI(dados) {
-  const lista = Array.isArray(dados)
-    ? dados
-    : (dados?.data || dados?.musicas || dados?.items || []);
-
-  if (!Array.isArray(lista)) {
-    throw new Error("A resposta da API do Supabase não contém uma lista válida de músicas.");
-  }
-
-  return lista.map((item, indice) => {
-    const artista = item.artist;
-    const musica = item.songname;
-    const ano = Number(item.year);
-    const estilo = item.style;
-    const decada = item.decade;
-
-    return {
-      id: item.id ?? indice + 1,
-      ano: ano,
-      estilo: String(estilo || "").trim(),
-      artista: String(artista || "").trim(),
-      musica: String(musica || "").trim(),
-      decada: String(decada || "").trim() || (Number.isFinite(ano) ? `Anos ${Math.floor(ano / 10) * 10}` : "")
-    };
-  }).filter(card => card.estilo && card.artista && card.musica && Number.isFinite(card.ano));
-}
-
-async function carregarCards() {
-  const endpoint = `${getBaseSupabaseUrl()}/rest/v1/${encodeURIComponent(CONFIG.supabaseTabela)}?select=*`;
-
-  const resposta = await fetch(endpoint, {
-    method: "GET",
-    headers: getSupabaseHeaders()
-  });
-
-  if (!resposta.ok) {
-    let detalheErro = "";
-    try {
-      const erroJson = await resposta.json();
-      detalheErro = erroJson.message || erroJson.error_description || JSON.stringify(erroJson);
-    } catch {
-      detalheErro = await resposta.text();
-    }
-    throw new Error(`Erro no Supabase (${resposta.status}): ${detalheErro || "não foi possível carregar as músicas."}`);
-  }
-
-  const dadosJSON = await resposta.json();
-  todosCards = DadosAPI(dadosJSON);
-
-  if (todosCards.length < 2) {
-    throw new Error("A tabela no Supabase precisa retornar pelo menos duas músicas válidas.");
-  }
-
-  iniciarJogo();
 }
 
 async function carregarRanking() {
@@ -188,90 +128,66 @@ function renderizarRanking(lista) {
   });
 }
 
-async function salvarPontuacaoSeNecessario(userid, points) {
-  const nomeLimpo = String(userid || "").trim();
-  if (!nomeLimpo) {
-    elementos.rankingSaveStatus.textContent = "";
-    return;
-  }
-
-  elementos.rankingSaveStatus.textContent = "Salvando pontuação...";
-
+async function iniciarJogo() {
   try {
-    const baseUrl = getBaseSupabaseUrl();
-    const tabela = encodeURIComponent(CONFIG.supabaseRankingTabela);
-    const filtroUser = `userid=eq.${encodeURIComponent(nomeLimpo)}`;
+    limparEstadoArrastoPointer();
+    fecharModal(elementos.modal);
+    fecharModal(elementos.gameOverModal);
 
-    const consultaResp = await fetch(`${baseUrl}/rest/v1/${tabela}?${filtroUser}&select=userid,points&limit=1`, {
-      method: "GET",
-      headers: getSupabaseHeaders()
+    matchIdAtual = null;
+    baralho = [];
+    timeline = [];
+    cardAtual = null;
+    vidas = CONFIG.vidasIniciais;
+    pontuacao = 0;
+    aguardandoContinuar = false;
+    processandoJogada = false;
+    jogoEncerrado = false;
+    elementos.rankingSaveStatus.textContent = "";
+
+    elementos.currentGenre.textContent = "CARREGANDO";
+    elementos.currentSong.textContent = "Iniciando partida...";
+    elementos.currentArtist.textContent = "Conectando ao servidor";
+    elementos.currentCard.draggable = false;
+    elementos.currentCard.style.visibility = "visible";
+
+    atualizarStatus();
+    renderizarTimeline();
+    carregarRanking();
+
+    const resposta = await fetch(`${getBaseApiUrl()}/partida/iniciar`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      }
     });
 
-    if (!consultaResp.ok) {
-      throw new Error(`Falha ao consultar usuário (${consultaResp.status})`);
+    const dados = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) {
+      throw new Error(dados.erro || `Erro ao iniciar partida (${resposta.status})`);
     }
 
-    const registrosExistentes = await consultaResp.json();
+    matchIdAtual = dados.matchId;
+    vidas = Number(dados.vidas ?? CONFIG.vidasIniciais);
+    pontuacao = Number(dados.pontuacao ?? 0);
+    baralho = Array.isArray(dados.baralho) ? dados.baralho : [];
 
-    if (Array.isArray(registrosExistentes) && registrosExistentes.length > 0) {
-      const melhorHistorica = Number(registrosExistentes[0].points) || 0;
-      if (points > melhorHistorica) {
-        const patchResp = await fetch(`${baseUrl}/rest/v1/${tabela}?${filtroUser}`, {
-          method: "PATCH",
-          headers: getSupabaseHeaders({
-            "Content-Type": "application/json",
-            "Prefer": "return=representation"
-          }),
-          body: JSON.stringify({ points })
-        });
-
-        if (!patchResp.ok) {
-          throw new Error(`Falha ao atualizar recorde (${patchResp.status})`);
-        }
-        elementos.rankingSaveStatus.textContent = `Novo recorde de ${nomeLimpo} salvo (${points} pts)!`;
-      } else {
-        elementos.rankingSaveStatus.textContent = `Recorde anterior mantido (${melhorHistorica} pts).`;
-      }
-    } else {
-      const postResp = await fetch(`${baseUrl}/rest/v1/${tabela}`, {
-        method: "POST",
-        headers: getSupabaseHeaders({
-          "Content-Type": "application/json",
-          "Prefer": "return=representation"
-        }),
-        body: JSON.stringify({ userid: nomeLimpo, points })
-      });
-
-      if (!postResp.ok) {
-        throw new Error(`Falha ao inserir pontuação (${postResp.status})`);
-      }
-      elementos.rankingSaveStatus.textContent = `Pontuação de ${nomeLimpo} salva no ranking!`;
+    if (baralho.length < 2) {
+      throw new Error("O servidor retornou menos de duas músicas válidas.");
     }
 
-    await carregarRanking();
+    atualizarStatus();
+    renderizarTimeline();
+    sortearProximoCard();
   } catch (erro) {
-    console.error("Erro ao salvar pontuação:", erro);
-    elementos.rankingSaveStatus.textContent = `Não foi possível salvar no ranking (${erro.message}).`;
+    console.error(erro);
+    elementos.currentGenre.textContent = "ERRO";
+    elementos.currentSong.textContent = "Erro ao iniciar partida";
+    elementos.currentArtist.textContent = erro.message;
+    elementos.currentCard.draggable = false;
+    elementos.timeline.innerHTML = '<div class="empty-state">Confira se o servidor Node.js está rodando e tente novamente.</div>';
   }
-}
-
-function iniciarJogo() {
-  baralho = embaralhar(todosCards);
-  timeline = [];
-  cardAtual = null;
-  vidas = CONFIG.vidasIniciais;
-  pontuacao = 0;
-  aguardandoContinuar = false;
-  jogoEncerrado = false;
-  elementos.rankingSaveStatus.textContent = "";
-  limparEstadoArrastoPointer();
-  fecharModal(elementos.modal);
-  fecharModal(elementos.gameOverModal);
-  elementos.currentCard.style.visibility = "visible";
-  atualizarStatus();
-  renderizarTimeline();
-  sortearProximoCard();
-  carregarRanking();
 }
 
 function atualizarStatus() {
@@ -283,6 +199,7 @@ function atualizarStatus() {
 function sortearProximoCard() {
   if (vidas <= 0) return encerrarJogo(false);
   if (baralho.length === 0) return encerrarJogo(true);
+
   cardAtual = baralho.pop();
   elementos.currentGenre.textContent = cardAtual.estilo;
   elementos.currentSong.textContent = cardAtual.musica;
@@ -337,7 +254,7 @@ function criarSlot(indice) {
   slot.dataset.index = indice;
   slot.setAttribute("aria-label", `Inserir na posição ${indice + 1}`);
   slot.addEventListener("dragover", evento => {
-    if (!cardAtual || jogoEncerrado || aguardandoContinuar) return;
+    if (!cardAtual || jogoEncerrado || aguardandoContinuar || processandoJogada) return;
     evento.preventDefault();
     slot.classList.add("drag-over");
   });
@@ -345,14 +262,14 @@ function criarSlot(indice) {
   slot.addEventListener("drop", evento => {
     evento.preventDefault();
     slot.classList.remove("drag-over");
-    if (!cardAtual || jogoEncerrado || aguardandoContinuar) return;
+    if (!cardAtual || jogoEncerrado || aguardandoContinuar || processandoJogada) return;
     tentarInserir(Number(slot.dataset.index));
   });
   return slot;
 }
 
 elementos.currentCard.addEventListener("dragstart", evento => {
-  if (!cardAtual || jogoEncerrado || aguardandoContinuar) {
+  if (!cardAtual || jogoEncerrado || aguardandoContinuar || processandoJogada) {
     evento.preventDefault();
     return;
   }
@@ -382,7 +299,6 @@ function encontrarSlotSobPonto(clientX, clientY) {
   const slots = document.querySelectorAll(".drop-slot");
   for (const slot of slots) {
     const rect = slot.getBoundingClientRect();
-    // Margem vertical generosa para facilitar o toque no mobile
     if (
       clientX >= rect.left - 16 &&
       clientX <= rect.right + 16 &&
@@ -410,7 +326,7 @@ function encontrarSlotSobPonto(clientX, clientY) {
 
 elementos.currentCard.addEventListener("pointerdown", evento => {
   if (evento.pointerType === "mouse") return;
-  if (!cardAtual || jogoEncerrado || aguardandoContinuar) return;
+  if (!cardAtual || jogoEncerrado || aguardandoContinuar || processandoJogada) return;
 
   arrastandoPointer = true;
   pointerIdAtivo = evento.pointerId;
@@ -421,7 +337,7 @@ elementos.currentCard.addEventListener("pointerdown", evento => {
 });
 
 window.addEventListener("pointermove", evento => {
-  if (!arrastandoPointer || !cardAtual || jogoEncerrado || aguardandoContinuar) return;
+  if (!arrastandoPointer || !cardAtual || jogoEncerrado || aguardandoContinuar || processandoJogada) return;
   if (pointerIdAtivo !== null && evento.pointerId !== pointerIdAtivo) return;
 
   if (evento.cancelable) {
@@ -455,7 +371,8 @@ window.addEventListener("pointerup", evento => {
     Number.isInteger(indiceEscolhido) &&
     cardAtual &&
     !jogoEncerrado &&
-    !aguardandoContinuar
+    !aguardandoContinuar &&
+    !processandoJogada
   ) {
     tentarInserir(indiceEscolhido);
   }
@@ -466,51 +383,75 @@ window.addEventListener("pointercancel", evento => {
   limparEstadoArrastoPointer();
 });
 
-function tentarInserir(indice) {
-  const anoNovo = cardAtual.ano;
-  const anterior = timeline[indice - 1];
-  const proximo = timeline[indice];
-  const correto = (!anterior || anterior.ano <= anoNovo) && (!proximo || anoNovo <= proximo.ano);
+async function tentarInserir(indice) {
+  if (!cardAtual || !matchIdAtual || processandoJogada || jogoEncerrado || aguardandoContinuar) return;
 
-  if (correto) {
-    timeline.splice(indice, 0, cardAtual);
-    pontuacao++;
+  processandoJogada = true;
+  const cardJogado = cardAtual;
+  cardAtual = null;
+  elementos.currentCard.draggable = false;
+  elementos.currentCard.style.visibility = "hidden";
 
-    cardAtual = null;
-    elementos.currentCard.style.visibility = "hidden";
-    renderizarTimeline();
-    atualizarStatus();
+  try {
+    const resposta = await fetch(`${getBaseApiUrl()}/partida/jogada`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({
+        matchId: matchIdAtual,
+        songId: cardJogado.id,
+        slotIndex: indice
+      })
+    });
 
-    if (baralho.length === 0) {
-      encerrarJogo(true);
-    } else {
-      sortearProximoCard();
+    const resultado = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) {
+      throw new Error(resultado.erro || `Erro ao validar jogada (${resposta.status})`);
     }
-  } else {
-    vidas--;
-    const posicaoCorreta = encontrarPosicaoCorreta(anoNovo);
-    const detalhe = posicaoCorreta === 0
-      ? "Ela deveria ficar no início da timeline."
-      : posicaoCorreta === timeline.length
-        ? "Ela deveria ficar no final da timeline."
-        : `Ela deveria ficar entre ${timeline[posicaoCorreta - 1].ano} e ${timeline[posicaoCorreta].ano}.`;
-    const texto = `O ano correto de "${cardAtual.musica}" era ${anoNovo}. ${detalhe}`;
-    cardAtual = null;
-    elementos.currentCard.style.visibility = "hidden";
-    atualizarStatus();
 
-    if (vidas <= 0) {
-      encerrarJogo(false);
+    pontuacao = Number(resultado.pontuacao ?? pontuacao);
+    vidas = Number(resultado.vidas ?? vidas);
+
+    if (resultado.correto) {
+      timeline.splice(indice, 0, {
+        ...cardJogado,
+        ano: Number(resultado.ano)
+      });
+
+      renderizarTimeline();
+      atualizarStatus();
+      processandoJogada = false;
+
+      if (resultado.encerrada || baralho.length === 0) {
+        encerrarJogo(true);
+      } else {
+        sortearProximoCard();
+      }
     } else {
-      mostrarFeedbackErro(texto);
+      atualizarStatus();
+      processandoJogada = false;
+
+      const anoReal = Number(resultado.ano);
+      const detalhe = resultado.detalhe || "";
+      const texto = `O ano correto de "${cardJogado.musica}" era ${anoReal}. ${detalhe}`;
+
+      if (resultado.encerrada || vidas <= 0) {
+        encerrarJogo(false);
+      } else {
+        mostrarFeedbackErro(texto);
+      }
     }
+  } catch (erro) {
+    console.error("Erro na jogada:", erro);
+    // Restaura o card atual se houver falha de rede
+    cardAtual = cardJogado;
+    elementos.currentCard.draggable = true;
+    elementos.currentCard.style.visibility = "visible";
+    processandoJogada = false;
+    mostrarFeedbackErro(`Não foi possível validar a jogada: ${erro.message}`);
   }
-}
-
-function encontrarPosicaoCorreta(ano) {
-  return timeline.findIndex(card => card.ano > ano) === -1
-    ? timeline.length
-    : timeline.findIndex(card => card.ano > ano);
 }
 
 function mostrarFeedbackErro(mensagem) {
@@ -522,6 +463,53 @@ function mostrarFeedbackErro(mensagem) {
   elementos.feedbackMessage.textContent = mensagem;
   elementos.continueButton.textContent = "Continuar";
   abrirModal(elementos.modal);
+}
+
+async function finalizarPartidaNoServidor(userid) {
+  const nomeLimpo = String(userid || "").trim();
+  if (!nomeLimpo) {
+    elementos.rankingSaveStatus.textContent = "";
+    return;
+  }
+
+  if (!matchIdAtual) {
+    elementos.rankingSaveStatus.textContent = "Sessão de partida inválida para salvar no ranking.";
+    return;
+  }
+
+  elementos.rankingSaveStatus.textContent = "Validando e salvando pontuação...";
+
+  try {
+    const resposta = await fetch(`${getBaseApiUrl()}/partida/finalizar`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({
+        matchId: matchIdAtual,
+        userid: nomeLimpo
+      })
+    });
+
+    const dados = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) {
+      throw new Error(dados.erro || `Falha ao salvar (${resposta.status})`);
+    }
+
+    if (dados.salvo && dados.novoRecorde) {
+      elementos.rankingSaveStatus.textContent = `Novo recorde de ${dados.userid} salvo (${dados.points} pts)!`;
+    } else if (dados.novoRecorde === false) {
+      elementos.rankingSaveStatus.textContent = `Recorde anterior mantido (${dados.melhorHistorica} pts).`;
+    } else {
+      elementos.rankingSaveStatus.textContent = "";
+    }
+
+    await carregarRanking();
+  } catch (erro) {
+    console.error("Erro ao finalizar partida:", erro);
+    elementos.rankingSaveStatus.textContent = `Não foi possível salvar no ranking (${erro.message}).`;
+  }
 }
 
 function encerrarJogo(vitoria) {
@@ -542,7 +530,7 @@ function encerrarJogo(vitoria) {
   elementos.gameOverScoreText.textContent = `Sua pontuação final foi ${pontuacao} ${pontuacao === 1 ? "ponto" : "pontos"}.`;
 
   abrirModal(elementos.gameOverModal);
-  salvarPontuacaoSeNecessario(nomeUsuarioAtual, pontuacao);
+  finalizarPartidaNoServidor(nomeUsuarioAtual);
 }
 
 elementos.continueButton.addEventListener("click", () => {
@@ -559,11 +547,4 @@ elementos.closeGameOverButton.addEventListener("click", () => {
   fecharModal(elementos.gameOverModal);
 });
 
-carregarCards().catch(erro => {
-  console.error(erro);
-  elementos.currentGenre.textContent = "ERRO";
-  elementos.currentSong.textContent = "Erro ao carregar dados";
-  elementos.currentArtist.textContent = erro.message;
-  elementos.currentCard.draggable = false;
-  elementos.timeline.innerHTML = '<div class="empty-state">Confira a conexão com o Supabase e tente novamente.</div>';
-});
+iniciarJogo();
